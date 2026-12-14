@@ -1,0 +1,8 @@
+{
+  "name": "Atelier Drapery Studio",
+  "description": "Interactive 3D curtain and drapery simulator with custom GLSL smooth cloth shaders and optimized Verlet physics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

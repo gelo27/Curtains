@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Генератор Штор — Інтерактивна Фізика Верле</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0f1115;
+      color: #f3f4f6;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      background: #2a2f3a;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #181b22;
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #2d3340; border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #3f4758; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+
+  <!-- Top Header -->
+  <header class="flex items-center justify-between px-4 py-2.5 bg-[#161920] border-b border-white/10 shrink-0 z-20">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white truncate">Генератор штор та драпірування</h1>
+        <p class="text-[11px] text-gray-400 hidden sm:block">Оптимізована симуляція тканини · Фізика Верле (TypedArrays)</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <div id="perfBadge" class="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/40 border border-white/10 text-[11px] font-mono text-emerald-400">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="fpsReadout">60 FPS</span>
+        <span class="text-gray-500">|</span>
+        <span id="nodesReadout" class="text-gray-300">0 вузлів</span>
+        <span class="text-gray-500">|</span>
+        <span id="stepReadout" class="text-amber-300">0.0 ms</span>
+      </div>
+
+      <button id="windGustBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-medium transition cursor-pointer" title="Створити порив вітру">
+        <i data-lucide="wind" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Порив вітру</span>
+      </button>
+
+      <button id="resetSimBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 text-xs font-medium transition cursor-pointer" title="Скинути симуляцію">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Скинути</span>
+      </button>
+
+      <button id="exportPngBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-950 text-xs font-semibold transition cursor-pointer" title="Зберегти зображення">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- Canvas Viewport -->
+    <main class="relative flex-1 min-h-[380px] sm:min-h-[460px] lg:min-h-0 bg-[#12141a] flex flex-col overflow-hidden">
+      <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center bg-[#161920]/90 backdrop-blur-md border border-white/10 rounded-lg p-1 shadow-lg">
+          <button data-tool="grab" class="tool-btn flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-500 text-gray-950 transition cursor-pointer">
+            <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+            <span>Тягнути</span>
+          </button>
+          <button data-tool="brush" class="tool-btn flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-gray-300 hover:text-white transition cursor-pointer">
+            <i data-lucide="feather" class="w-3.5 h-3.5"></i>
+            <span>Помах</span>
+          </button>
+          <button data-tool="pin" class="tool-btn flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-gray-300 hover:text-white transition cursor-pointer">
+            <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+            <span>Закріпити</span>
+          </button>
+        </div>
+
+        <button id="pauseBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161920]/90 backdrop-blur-md border border-white/10 text-xs font-medium text-gray-200 hover:bg-white/10 shadow-lg transition cursor-pointer">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+          <span>Пауза</span>
+        </button>
+      </div>
+
+      <div class="absolute top-3 right-3 z-10 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#161920]/85 backdrop-blur-md border border-white/10 shadow-lg">
+        <span class="text-[11px] uppercase tracking-wider text-gray-400">Стиль:</span>
+        <span id="activeStyleBadge" class="text-xs font-semibold text-amber-300">Імперський (Empire)</span>
+      </div>
+
+      <canvas id="simCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+      <div class="absolute bottom-3 left-3 right-3 z-10 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-xl bg-[#161920]/90 backdrop-blur-md border border-white/10 shadow-lg w-full sm:w-auto">
+          <i data-lucide="move-horizontal" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <span class="text-xs text-gray-300 whitespace-nowrap">Розсунути:</span>
+          <input id="quickOpenSlider" type="range" min="0" max="100" value="0" class="w-28 sm:w-36" />
+          <span id="quickOpenVal" class="text-xs font-mono text-amber-300 w-8 text-right">0%</span>
+        </div>
+
+        <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/50 backdrop-blur-sm border border-white/5 text-[11px] text-gray-300">
+          <span>Перетягуйте тканину мишею або торканням · Клік у режимі «Закріпити» фіксує/звільняє вузол</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Controls Sidebar -->
+    <aside class="w-full lg:w-[360px] xl:w-[390px] bg-[#161920] border-t lg:border-t-0 lg:border-l border-white/10 flex flex-col min-h-0 shrink-0">
+      <div class="grid grid-cols-3 border-b border-white/10 bg-[#12151b] shrink-0">
+        <button data-tab="styles" class="tab-btn py-2.5 text-xs font-semibold text-amber-400 border-b-2 border-amber-400 flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+          <span>Фасон</span>
+        </button>
+        <button data-tab="fabric" class="tab-btn py-2.5 text-xs font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+          <span>Тканина</span>
+        </button>
+        <button data-tab="physics" class="tab-btn py-2.5 text-xs font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+          <span>Фізика</span>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+
+        <!-- TAB 1: STYLES -->
+        <section id="tab-styles" class="tab-panel space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="text-xs font-semibold uppercase tracking-wider text-gray-400">Каталог фасонів (14 типів)</label>
+              <span class="text-[11px] text-gray-500">Натисніть для генерації</span>
+            </div>
+            <div id="styleGrid" class="grid grid-cols-2 gap-2"></div>
+          </div>
+
+          <div class="pt-3 border-t border-white/10 space-y-3">
+            <label class="text-xs font-semibold uppercase tracking-wider text-gray-400 block">Геометрія та крій</label>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Ширина карниза</span>
+                <span id="widthVal" class="font-mono text-amber-300">680 px</span>
+              </div>
+              <input id="widthSlider" type="range" min="360" max="820" step="10" value="680" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Висота / Довжина</span>
+                <span id="heightVal" class="font-mono text-amber-300">420 px</span>
+              </div>
+              <input id="heightSlider" type="range" min="200" max="540" step="10" value="420" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Коефіцієнт збірки (складки)</span>
+                <span id="fullnessVal" class="font-mono text-amber-300">1.9x</span>
+              </div>
+              <input id="fullnessSlider" type="range" min="1.0" max="2.8" step="0.1" value="1.9" class="w-full" />
+            </div>
+
+            <div id="tieHeightWrap" class="hidden">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Висота підхвату</span>
+                <span id="tieHeightVal" class="font-mono text-amber-300">58%</span>
+              </div>
+              <input id="tieHeightSlider" type="range" min="25" max="85" step="1" value="58" class="w-full" />
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: FABRIC & SCENE -->
+        <section id="tab-fabric" class="tab-panel hidden space-y-4">
+          <div>
+            <label class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-2">Матеріал тканини</label>
+            <div id="materialGrid" class="grid grid-cols-2 gap-2"></div>
+          </div>
+
+          <div class="pt-3 border-t border-white/10 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-semibold uppercase tracking-wider text-gray-400">Колір полотна</label>
+              <div class="flex items-center gap-2">
+                <input id="colorPicker" type="color" value="#0c7268" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0 p-0" />
+                <span id="colorHex" class="text-xs font-mono text-gray-300">#0C7268</span>
+              </div>
+            </div>
+            <div id="swatchGrid" class="grid grid-cols-8 gap-1.5"></div>
+          </div>
+
+          <div class="pt-3 border-t border-white/10 space-y-3">
+            <label class="text-xs font-semibold uppercase tracking-wider text-gray-400 block">Оформлення та фон</label>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Прозорість тканини</span>
+                <span id="opacityVal" class="font-mono text-amber-300">94%</span>
+              </div>
+              <input id="opacitySlider" type="range" min="25" max="100" step="1" value="94" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Блиск / Шовковистість</span>
+                <span id="sheenVal" class="font-mono text-amber-300">85%</span>
+              </div>
+              <input id="sheenSlider" type="range" min="0" max="100" step="5" value="85" class="w-full" />
+            </div>
+
+            <div>
+              <span class="text-xs text-gray-300 block mb-1.5">Фон сцени</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button data-bg="plaster" class="bg-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer">Стіна</button>
+                <button data-bg="window" class="bg-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Вікно</button>
+                <button data-bg="dark" class="bg-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Студія</button>
+              </div>
+            </div>
+
+            <div>
+              <span class="text-xs text-gray-300 block mb-1.5">Карниз</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button data-rod="iron" class="rod-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer">Кований</button>
+                <button data-rod="brass" class="rod-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Латунь</button>
+                <button data-rod="wood" class="rod-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Дерево</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: VERLET PHYSICS -->
+        <section id="tab-physics" class="tab-panel hidden space-y-4">
+          <div class="space-y-3">
+            <label class="text-xs font-semibold uppercase tracking-wider text-gray-400 block">Параметри солвера Верле</label>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Гравітація (вага тканини)</span>
+                <span id="gravityVal" class="font-mono text-amber-300">780</span>
+              </div>
+              <input id="gravitySlider" type="range" min="200" max="1800" step="20" value="780" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Постійний бриз (вітер)</span>
+                <span id="windVal" class="font-mono text-amber-300">18%</span>
+              </div>
+              <input id="windSlider" type="range" min="0" max="100" step="1" value="18" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Жорсткість зв'язків</span>
+                <span id="stiffVal" class="font-mono text-amber-300">0.82</span>
+              </div>
+              <input id="stiffSlider" type="range" min="0.35" max="1.0" step="0.01" value="0.82" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Ітерації релаксації</span>
+                <span id="iterVal" class="font-mono text-amber-300">5</span>
+              </div>
+              <input id="iterSlider" type="range" min="2" max="12" step="1" value="5" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Затухання (повітряний опір)</span>
+                <span id="dampVal" class="font-mono text-amber-300">0.988</span>
+              </div>
+              <input id="dampSlider" type="range" min="0.930" max="0.996" step="0.002" value="0.988" class="w-full" />
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-white/10 space-y-2.5">
+            <label class="text-xs font-semibold uppercase tracking-wider text-gray-400 block">Деталізація сітки (Оптимізація)</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-quality="low" class="qual-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Економ</button>
+              <button data-quality="med" class="qual-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer">Баланс</button>
+              <button data-quality="high" class="qual-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer">Ультра</button>
+            </div>
+            <p class="text-[11px] text-gray-400 leading-relaxed">
+              Використовується структура масивів <code class="text-amber-300">Float32Array</code> (SoA) без алокацій у циклі рендеру, з обмеженням згину (skip-2 constraints) та обчисленням складок через локальне стиснення.
+            </p>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#1e232d] border border-amber-500/30 text-xs font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    const STYLES = [
+      { id: 'empire', name: 'Імперський', sub: 'Empire', defaultColor: '#0c7268', mat: 'silk', width: 680, height: 420, fullness: 1.9 },
+      { id: 'straight', name: 'Прямі штори', sub: 'Straight', defaultColor: '#787470', mat: 'linen', width: 660, height: 450, fullness: 1.8 },
+      { id: 'overlapping', name: 'Перехресні сваги', sub: 'Overlapping Swags', defaultColor: '#c39755', mat: 'silk', width: 700, height: 400, fullness: 1.9 },
+      { id: 'pleat', name: 'Зі складками', sub: 'Pleat', defaultColor: '#1e2f56', mat: 'velvet', width: 660, height: 440, fullness: 2.3 },
+      { id: 'cafe', name: 'Кафе', sub: 'Cafe Style', defaultColor: '#d9be9c', mat: 'linen', width: 600, height: 270, fullness: 2.0 },
+      { id: 'sandglass', name: 'Пісочний годинник', sub: 'Sandglass', defaultColor: '#1a2a4c', mat: 'velvet', width: 420, height: 430, fullness: 1.9 },
+      { id: 'french', name: 'Французькі', sub: 'French', defaultColor: '#b791b9', mat: 'silk', width: 660, height: 390, fullness: 2.0 },
+      { id: 'italian', name: 'Італійські', sub: 'Italian', defaultColor: '#485932', mat: 'linen', width: 680, height: 460, fullness: 2.0 },
+      { id: 'drapery', name: 'Драпірування', sub: 'Drapery', defaultColor: '#c78c40', mat: 'silk', width: 700, height: 430, fullness: 1.7 },
+      { id: 'london', name: 'Лондонська', sub: 'London', defaultColor: '#4e6338', mat: 'linen', width: 620, height: 380, fullness: 1.4 },
+      { id: 'austrian', name: 'Австрійські', sub: 'Austrian', defaultColor: '#0c6860', mat: 'damask', width: 660, height: 400, fullness: 2.1 },
+      { id: 'asymmetric', name: 'Асиметричні', sub: 'Asymmetric', defaultColor: '#915258', mat: 'velvet', width: 660, height: 450, fullness: 2.0 },
+      { id: 'threads', name: 'Нитяні (Кісея)', sub: 'Threads', defaultColor: '#9e8266', mat: 'linen', width: 660, height: 440, fullness: 1.0 },
+      { id: 'blinds', name: 'Жалюзі / Панелі', sub: 'Blinds & Japanese', defaultColor: '#dfdcdc', mat: 'bamboo', width: 660, height: 430, fullness: 1.0 }
+    ];
+
+    const MATERIALS = [
+      { id: 'linen', name: 'Льон', desc: 'Матовий, природний', gravity: 980, stiff: 0.88, damp: 0.984, sheen: 15, opacity: 96, pattern: 'weave' },
+      { id: 'velvet', name: 'Оксамит', desc: 'Важкий, глибокий', gravity: 1320, stiff: 0.92, damp: 0.978, sheen: 40, opacity: 100, pattern: 'velvet' },
+      { id: 'silk', name: 'Шовк / Атлас', desc: 'Легкий, блискучий', gravity: 780, stiff: 0.82, damp: 0.988, sheen: 85, opacity: 94, pattern: 'none' },
+      { id: 'sheer', name: 'Тюль / Органза', desc: 'Невагомий, прозорий', gravity: 520, stiff: 0.75, damp: 0.990, sheen: 55, opacity: 52, pattern: 'sheer' },
+      { id: 'damask', name: 'Жаккард', desc: 'Щільний візерунок', gravity: 1180, stiff: 0.91, damp: 0.982, sheen: 45, opacity: 99, pattern: 'damask' },
+      { id: 'bamboo', name: 'Бамбук / Ламель', desc: 'Структурний, чіткий', gravity: 1100, stiff: 0.97, damp: 0.980, sheen: 25, opacity: 98, pattern: 'bamboo' }
+    ];
+
+    const SWATCHES = [
+      '#0c7268', '#1e2f56', '#c39755', '#485932',
+      '#b791b9', '#915258', '#787470', '#dfdcdc',
+      '#d9be9c', '#2b2d34', '#8b3a3a', '#355e7d',
+      '#c78c40', '#5b4b6e', '#e8dfd1', '#1a4731'
+    ];
+
+    const state = {
+      styleId: 'empire',
+      materialId: 'silk',
+      color: '#0c7268',
+      width: 680,
+      height: 420,
+      fullness: 1.9,
+      openRatio: 0,
+      tieHeight: 0.58,
+      opacity: 0.94,
+      sheen: 0.85,
+      pattern: 'none',
+      bgMode: 'plaster',
+      rodMode: 'iron',
+      gravity: 780,
+      wind: 0.18,
+      stiffness: 0.82,
+      iterations: 5,
+      damping: 0.988,
+      quality: 'med',
+      tool: 'grab',
+      paused: false,
+      gustTimer: 0,
+      gustStrength: 0
+    };
+
+    const STAGE_W = 1000;
+    const STAGE_H = 700;
+    const ROD_Y = 92;
+    const CENTER_X = STAGE_W / 2;
+
+    let pieces = [];
+    let totalNodes = 0;
+
+    function createClothPiece(opts) {
+      const {
+        cols, rows,
+        x0, x1, y0, y1,
+        fullness = 1.6,
+        pleats = 8,
+        pinTop = true,
+        pinSides = false,
+        kind = 'mesh',
+        heightFn = null,
+        topYFn = null,
+        scallopCols = 0,
+        scallopDrop = 0,
+        tieRow = -1,
+        tieCenterX = CENTER_X,
+        tieWidth = 50,
+        zOrder = 0
+      } = opts;
+
+      const count = cols * rows;
+      const px = new Float32Array(count);
+      const py = new Float32Array(count);
+      const ox = new Float32Array(count);
+      const oy = new Float32Array(count);
+      const pinned = new Uint8Array(count);
+      const pinBaseX = new Float32Array(count);
+      const pinTargetX = new Float32Array(count);
+      const pinY = new Float32Array(count);
+      const uCoord = new Float32Array(count);
+      const restDxArr = new Float32Array(count);
+
+      const spanW = x1 - x0;
+      const totalH = y1 - y0;
+
+      for (let r = 0; r < rows; r++) {
+        const v = r / (rows - 1);
+        for (let c = 0; c < cols; c++) {
+          const u = c / (cols - 1);
+          const idx = r * cols + c;
+          uCoord[idx] = u;
+
+          const baseX = x0 + u * spanW;
+          const colH = heightFn ? heightFn(u) : totalH;
+          const topOffset = topYFn ? topYFn(u) : 0;
+          const baseY = y0 + topOffset + v * colH;
+
+          const pleatWave = fullness > 1.05 ? Math.sin(u * pleats * Math.PI * 2) * (fullness - 1) * 4.5 : 0;
+
+          px[idx] = baseX + pleatWave * (1 - v * 0.3);
+          py[idx] = baseY;
+          ox[idx] = px[idx];
+          oy[idx] = py[idx];
+          pinBaseX[idx] = baseX;
+          pinTargetX[idx] = baseX;
+          pinY[idx] = y0 + topOffset;
+
+          if (pinTop && r === 0) {
+            pinned[idx] = 1;
+          }
+          if (pinSides && (c === 0 || c === cols - 1)) {
+            pinned[idx] = 1;
+            pinY[idx] = baseY;
+          }
+        }
+      }
+
+      const cA = [];
+      const cB = [];
+      const cLen = [];
+      const cStiff = [];
+      const cKind = [];
+
+      const addC = (a, b, lenScale = 1.0, stiff = 1.0, ck = 0, explicitLen = -1) => {
+        const dx = px[b] - px[a];
+        const dy = py[b] - py[a];
+        const d = explicitLen >= 0 ? explicitLen : Math.hypot(dx, dy) * lenScale;
+        cA.push(a);
+        cB.push(b);
+        cLen.push(Math.max(0.5, d));
+        cStiff.push(stiff);
+        cKind.push(ck);
+      };
+
+      const horizRestScale = kind === 'mesh' ? Math.min(1.65, 0.92 + (fullness - 1) * 0.42) : 1.0;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          if (r < rows - 1) {
+            addC(idx, (r + 1) * cols + c, 1.0, 1.0, 0);
+          }
+          if (r < rows - 2) {
+            addC(idx, (r + 2) * cols + c, 1.0, kind === 'blinds' ? 0.95 : 0.45, 1);
+          }
+
+          if (kind === 'threads') {
+            if (r === 0 && c < cols - 1) {
+              addC(idx, idx + 1, 1.0, 1.0, 0);
+            }
+          } else if (kind === 'blinds') {
+            if (r === 0 && c < cols - 1) {
+              addC(idx, idx + 1, 1.0, 1.0, 0);
+            }
+            if (c < cols - 1 && (c % 2 === 0)) {
+              addC(idx, idx + 1, 1.0, 0.98, 0);
+              if (r < rows - 1) addC(idx, (r + 1) * cols + (c + 1), 1.0, 0.9, 1);
+            }
+            if (r === rows - 1 && c < cols - 1) {
+              addC(idx, idx + 1, 1.02, 0.35, 2);
+            }
+          } else {
+            if (c < cols - 1) {
+              const span = Math.abs(px[idx + 1] - px[idx]);
+              const hScale = r === 0 ? 1.0 : horizRestScale;
+              restDxArr[idx] = span * hScale;
+              addC(idx, idx + 1, hScale, r === 0 ? 1.0 : 0.85, 0);
+            } else {
+              restDxArr[idx] = restDxArr[idx - 1] || 10;
+            }
+            if (c < cols - 2) {
+              addC(idx, idx + 2, horizRestScale * 0.96, 0.32, 1);
+            }
+            if (r < rows - 1 && c < cols - 1) {
+              addC(idx, (r + 1) * cols + (c + 1), 1.0, 0.25, 1);
+            }
+          }
+        }
+      }
+
+      if (scallopCols > 0) {
+        for (let sc = 0; sc <= scallopCols; sc++) {
+          const c = Math.round((sc / scallopCols) * (cols - 1));
+          for (let r = 0; r < rows - 1; r++) {
+            const idx = r * cols + c;
+            const next = (r + 1) * cols + c;
+            const d = Math.hypot(px[next] - px[idx], py[next] - py[idx]);
+            addC(idx, next, 1.0, 0.95, 2, d * (1 - scallopDrop));
+          }
+        }
+      }
+
+      if (tieRow >= 0 && tieRow < rows) {
+        for (let c = 0; c < cols; c++) {
+          const idx = tieRow * cols + c;
+          const u = c / (cols - 1);
+          const targetX = tieCenterX + (u - 0.5) * tieWidth;
+          px[idx] = targetX;
+          ox[idx] = targetX;
+          if (c < cols - 1) {
+            addC(idx, idx + 1, 1.0, 0.98, 2, tieWidth / (cols - 1));
+          }
+        }
+        const midIdx = tieRow * cols + Math.floor(cols / 2);
+        pinned[midIdx] = 1;
+        pinBaseX[midIdx] = tieCenterX;
+        pinTargetX[midIdx] = tieCenterX;
+        pinY[midIdx] = py[midIdx];
+      }
+
+      return {
+        cols, rows, count, kind, zOrder,
+        x0, x1, y0, y1,
+        fullness, pleats,
+        px, py, ox, oy, pinned, pinBaseX, pinTargetX, pinY, uCoord, restDxArr,
+        cCount: cA.length,
+        cA: new Int32Array(cA),
+        cB: new Int32Array(cB),
+        cLen: new Float32Array(cLen),
+        cStiff: new Float32Array(cStiff),
+        cKind: new Uint8Array(cKind),
+        tiebacks: [],
+        slideSide: opts.slideSide || 'center',
+        colorOverride: opts.colorOverride || null
+      };
+    }
+
+    function getGridRes() {
+      if (state.quality === 'low') return { cols: 28, rows: 18 };
+      if (state.quality === 'high') return { cols: 56, rows: 32 };
+      return { cols: 40, rows: 24 };
+    }
+
+    function buildCurtains() {
+      pieces = [];
+      const { cols, rows } = getGridRes();
+      const W = state.width;
+      const H = state.height;
+      const leftX = CENTER_X - W / 2;
+      const rightX = CENTER_X + W / 2;
+      const F = state.fullness;
+
+      switch (state.styleId) {
+        case 'straight': {
+          const pCols = Math.max(16, Math.round(cols * 0.55));
+          const gap = 36;
+          pieces.push(createClothPiece({
+            cols: pCols, rows, x0: leftX, x1: CENTER_X - gap / 2, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 7, slideSide: 'left'
+          }));
+          pieces.push(createClothPiece({
+            cols: pCols, rows, x0: CENTER_X + gap / 2, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 7, slideSide: 'right'
+          }));
+          break;
+        }
+        case 'pleat': {
+          pieces.push(createClothPiece({
+            cols, rows, x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 14, slideSide: 'center'
+          }));
+          break;
+        }
+        case 'cafe': {
+          const cafeY = ROD_Y + 95;
+          pieces.push(createClothPiece({
+            cols, rows: Math.max(14, Math.round(rows * 0.75)),
+            x0: leftX + 20, x1: rightX - 20, y0: cafeY, y1: cafeY + H,
+            fullness: F, pleats: 11, slideSide: 'center'
+          }));
+          break;
+        }
+        case 'sandglass': {
+          const w = Math.min(W, 420);
+          const sx0 = CENTER_X - w / 2;
+          const sx1 = CENTER_X + w / 2;
+          const tieRow = Math.round(rows * state.tieHeight);
+          const p = createClothPiece({
+            cols: Math.max(22, Math.round(cols * 0.7)), rows,
+            x0: sx0, x1: sx1, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 9, tieRow, tieCenterX: CENTER_X, tieWidth: 56,
+            slideSide: 'none'
+          });
+          const bLeft = (rows - 1) * p.cols;
+          const bRight = (rows - 1) * p.cols + (p.cols - 1);
+          p.pinned[bLeft] = 1; p.pinBaseX[bLeft] = sx0 + 35; p.pinTargetX[bLeft] = sx0 + 35; p.pinY[bLeft] = ROD_Y + H;
+          p.pinned[bRight] = 1; p.pinBaseX[bRight] = sx1 - 35; p.pinTargetX[bRight] = sx1 - 35; p.pinY[bRight] = ROD_Y + H;
+          pieces.push(p);
+          break;
+        }
+        case 'italian': {
+          const pCols = Math.max(18, Math.round(cols * 0.58));
+          const pL = createClothPiece({
+            cols: pCols, rows, x0: leftX, x1: CENTER_X - 4, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 8, slideSide: 'left'
+          });
+          const pR = createClothPiece({
+            cols: pCols, rows, x0: CENTER_X + 4, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 8, slideSide: 'right'
+          });
+          const tieR = Math.round(rows * state.tieHeight);
+          const tieY = ROD_Y + H * state.tieHeight;
+          pL.tiebacks.push({ row: tieR, targetX: leftX + 48, targetY: tieY });
+          pR.tiebacks.push({ row: tieR, targetX: rightX - 48, targetY: tieY });
+          applyTiebackInit(pL, tieR, leftX + 48, tieY, 'left');
+          applyTiebackInit(pR, tieR, rightX - 48, tieY, 'right');
+          pieces.push(pL, pR);
+          break;
+        }
+        case 'french': {
+          pieces.push(createClothPiece({
+            cols: Math.max(36, cols), rows,
+            x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 10, scallopCols: 4, scallopDrop: 0.24, slideSide: 'center'
+          }));
+          break;
+        }
+        case 'austrian': {
+          pieces.push(createClothPiece({
+            cols: Math.max(38, cols), rows,
+            x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 12, scallopCols: 5, scallopDrop: 0.28, slideSide: 'center'
+          }));
+          break;
+        }
+        case 'london': {
+          pieces.push(createClothPiece({
+            cols, rows, x0: leftX + 15, x1: rightX - 15, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: Math.min(1.5, F), pleats: 6, scallopCols: 2, scallopDrop: 0.16, slideSide: 'none'
+          }));
+          break;
+        }
+        case 'asymmetric': {
+          pieces.push(createClothPiece({
+            cols, rows, x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: F, pleats: 12,
+            heightFn: (u) => H * (1.0 - u * 0.65),
+            slideSide: 'center'
+          }));
+          break;
+        }
+        case 'empire': {
+          const sCols = Math.max(24, Math.round(cols * 0.7));
+          const sRows = Math.max(14, Math.round(rows * 0.65));
+          pieces.push(createClothPiece({
+            cols: 12, rows, x0: leftX, x1: leftX + 115, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.8, pleats: 4, heightFn: (u) => H * (1 - u * 0.35), zOrder: 0, slideSide: 'none'
+          }));
+          pieces.push(createClothPiece({
+            cols: 12, rows, x0: rightX - 115, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.8, pleats: 4, heightFn: (u) => H * (0.65 + u * 0.35), zOrder: 0, slideSide: 'none'
+          }));
+          const swagL = createSwagPiece(sCols, sRows, leftX + 30, CENTER_X + 15, ROD_Y, H * 0.48, 1);
+          const swagR = createSwagPiece(sCols, sRows, CENTER_X - 15, rightX - 30, ROD_Y, H * 0.48, 1);
+          const jabot = createClothPiece({
+            cols: 10, rows: Math.round(rows * 0.55),
+            x0: CENTER_X - 34, x1: CENTER_X + 34, y0: ROD_Y, y1: ROD_Y + H * 0.42,
+            fullness: 1.6, pleats: 3, zOrder: 2, slideSide: 'none'
+          });
+          pieces.push(swagL, swagR, jabot);
+          break;
+        }
+        case 'overlapping': {
+          const sCols = Math.max(26, Math.round(cols * 0.75));
+          const sRows = Math.max(15, Math.round(rows * 0.68));
+          pieces.push(createClothPiece({
+            cols: 11, rows, x0: leftX, x1: leftX + 95, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.7, pleats: 4, heightFn: (u) => H * (1 - u * 0.25), zOrder: 0, slideSide: 'none'
+          }));
+          pieces.push(createClothPiece({
+            cols: 11, rows, x0: rightX - 95, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.7, pleats: 4, heightFn: (u) => H * (0.75 + u * 0.25), zOrder: 0, slideSide: 'none'
+          }));
+          const swag1 = createSwagPiece(sCols, sRows, leftX + 20, CENTER_X + 95, ROD_Y, H * 0.52, 1);
+          const swag2 = createSwagPiece(sCols, sRows, CENTER_X - 95, rightX - 20, ROD_Y, H * 0.52, 2);
+          pieces.push(swag1, swag2);
+          break;
+        }
+        case 'drapery': {
+          const sCols = Math.max(30, cols);
+          const sRows = Math.max(16, Math.round(rows * 0.7));
+          pieces.push(createClothPiece({
+            cols: 10, rows, x0: leftX, x1: leftX + 75, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.6, pleats: 3, zOrder: 0, slideSide: 'none'
+          }));
+          pieces.push(createClothPiece({
+            cols: 10, rows, x0: rightX - 75, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.6, pleats: 3, zOrder: 0, slideSide: 'none'
+          }));
+          pieces.push(createSwagPiece(sCols, sRows, leftX + 30, rightX - 30, ROD_Y, H * 0.50, 1));
+          break;
+        }
+        case 'threads': {
+          const tCols = state.quality === 'high' ? 110 : state.quality === 'low' ? 60 : 85;
+          const tRows = Math.max(14, Math.round(rows * 0.8));
+          pieces.push(createClothPiece({
+            cols: tCols, rows: tRows, x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.0, pleats: 1, kind: 'threads', slideSide: 'center'
+          }));
+          break;
+        }
+        case 'blinds': {
+          const bCols = 24;
+          const bRows = Math.max(12, Math.round(rows * 0.7));
+          pieces.push(createClothPiece({
+            cols: bCols, rows: bRows, x0: leftX, x1: rightX, y0: ROD_Y, y1: ROD_Y + H,
+            fullness: 1.0, pleats: 1, kind: 'blinds', slideSide: 'center'
+          }));
+          break;
+        }
+      }
+
+      totalNodes = pieces.reduce((acc, p) => acc + p.count, 0);
+      document.getElementById('nodesReadout').textContent = `${totalNodes} вузлів`;
+      updateOpennessTargets(false);
+    }
+
+    function createSwagPiece(cols, rows, x0, x1, y0, dropH, zOrder) {
+      const p = createClothPiece({
+        cols, rows, x0, x1, y0, y1: y0 + dropH,
+        fullness: 1.6, pleats: 6, pinTop: false, zOrder, slideSide: 'none'
+      });
+      for (let c = 0; c < 3; c++) {
+        p.pinned[c] = 1;
+        p.pinBaseX[c] = p.px[c];
+        p.pinTargetX[c] = p.px[c];
+        p.pinY[c] = y0;
+
+        const rc = cols - 1 - c;
+        p.pinned[rc] = 1;
+        p.pinBaseX[rc] = p.px[rc];
+        p.pinTargetX[rc] = p.px[rc];
+        p.pinY[rc] = y0;
+      }
+      for (let r = 0; r < rows; r++) {
+        const v = r / (rows - 1);
+        for (let c = 0; c < cols; c++) {
+          const u = c / (cols - 1);
+          const idx = r * cols + c;
+          if (!p.pinned[idx]) {
+            const sag = Math.sin(u * Math.PI) * dropH * (0.45 + 0.55 * v);
+            p.py[idx] = y0 + sag * 0.65;
+            p.oy[idx] = p.py[idx];
+          }
+        }
+      }
+      return p;
+    }
+
+    function applyTiebackInit(p, tieRow, targetX, targetY, side) {
+      const c = side === 'left' ? p.cols - 1 : 0;
+      const idx = tieRow * p.cols + c;
+      p.pinned[idx] = 1;
+      p.pinBaseX[idx] = targetX;
+      p.pinTargetX[idx] = targetX;
+      p.pinY[idx] = targetY;
+      p.px[idx] = p.ox[idx] = targetX;
+      p.py[idx] = p.oy[idx] = targetY;
+    }
+
+    function updateOpennessTargets(wake = true) {
+      const open = state.openRatio;
+      const W = state.width;
+      const leftX = CENTER_X - W / 2;
+      const rightX = CENTER_X + W / 2;
+
+      for (const p of pieces) {
+        if (p.slideSide === 'none') continue;
+        for (let i = 0; i < p.count; i++) {
+          if (!p.pinned[i]) continue;
+          const r = Math.floor(i / p.cols);
+          if (r !== 0) continue;
+          const u = p.uCoord[i];
+          if (p.slideSide === 'left') {
+            const compressedW = (p.x1 - p.x0) * (1 - open * 0.72);
+            p.pinTargetX[i] = leftX + u * compressedW;
+          } else if (p.slideSide === 'right') {
+            const compressedW = (p.x1 - p.x0) * (1 - open * 0.72);
+            p.pinTargetX[i] = rightX - (1 - u) * compressedW;
+          } else if (p.slideSide === 'center') {
+            const compressedW = (p.x1 - p.x0) * (1 - open * 0.74);
+            p.pinTargetX[i] = leftX + u * compressedW;
+          }
+        }
+      }
+      if (wake && state.paused) {
+        togglePause(false);
+      }
+    }
+
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let viewScale = 1;
+    let viewOffX = 0;
+    let viewOffY = 0;
+
+    const pointer = {
+      down: false,
+      x: 0, y: 0,
+      prevX: 0, prevY: 0,
+      vx: 0, vy: 0,
+      grabPiece: null,
+      grabIndices: [],
+      grabWeights: []
+    };
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      viewScale = Math.min(rect.width / STAGE_W, rect.height / STAGE_H);
+      viewOffX = (rect.width - STAGE_W * viewScale) * 0.5;
+      viewOffY = (rect.height - STAGE_H * viewScale) * 0.5;
+    }
+
+    function toStageCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = (clientX - rect.left - viewOffX) / viewScale;
+      const sy = (clientY - rect.top - viewOffY) / viewScale;
+      return { x: sx, y: sy };
+    }
+
+    function findNearbyNodes(sx, sy, radius = 58) {
+      const r2 = radius * radius;
+      let bestPiece = null;
+      let bestDist = r2;
+      for (const p of pieces) {
+        for (let i = 0; i < p.count; i++) {
+          const dx = p.px[i] - sx;
+          const dy = p.py[i] - sy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestDist) {
+            bestDist = d2;
+            bestPiece = p;
+          }
+        }
+      }
+      if (!bestPiece) return null;
+      const indices = [];
+      const weights = [];
+      for (let i = 0; i < bestPiece.count; i++) {
+        if (bestPiece.pinned[i]) continue;
+        const dx = bestPiece.px[i] - sx;
+        const dy = bestPiece.py[i] - sy;
+        const d = Math.hypot(dx, dy);
+        if (d < radius) {
+          indices.push(i);
+          weights.push(1 - d / radius);
+        }
+      }
+      return { piece: bestPiece, indices, weights };
+    }
+
+    function toggleNearestPin(sx, sy) {
+      let bestP = null, bestI = -1, bestD2 = 34 * 34;
+      for (const p of pieces) {
+        for (let i = 0; i < p.count; i++) {
+          const dx = p.px[i] - sx;
+          const dy = p.py[i] - sy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestP = p;
+            bestI = i;
+          }
+        }
+      }
+      if (bestP && bestI >= 0) {
+        if (bestP.pinned[bestI]) {
+          bestP.pinned[bestI] = 0;
+          showToast('Вузол звільнено');
+        } else {
+          bestP.pinned[bestI] = 1;
+          bestP.pinBaseX[bestI] = bestP.px[bestI];
+          bestP.pinTargetX[bestI] = bestP.px[bestI];
+          bestP.pinY[bestI] = bestP.py[bestI];
+          showToast('Вузол закріплено');
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const pt = toStageCoords(e.clientX, e.clientY);
+      pointer.down = true;
+      pointer.x = pointer.prevX = pt.x;
+      pointer.y = pointer.prevY = pt.y;
+      pointer.vx = pointer.vy = 0;
+
+      if (state.tool === 'pin') {
+        toggleNearestPin(pt.x, pt.y);
+      } else if (state.tool === 'grab') {
+        const hit = findNearbyNodes(pt.x, pt.y, 64);
+        if (hit) {
+          pointer.grabPiece = hit.piece;
+          pointer.grabIndices = hit.indices;
+          pointer.grabWeights = hit.weights;
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = toStageCoords(e.clientX, e.clientY);
+      pointer.vx = pt.x - pointer.x;
+      pointer.vy = pt.y - pointer.y;
+      pointer.prevX = pointer.x;
+      pointer.prevY = pointer.y;
+      pointer.x = pt.x;
+      pointer.y = pt.y;
+
+      if (state.tool === 'brush' || (pointer.down && state.tool === 'grab' && !pointer.grabPiece)) {
+        const speed = Math.hypot(pointer.vx, pointer.vy);
+        if (speed > 0.5) {
+          const r2 = 65 * 65;
+          const pushX = Math.max(-18, Math.min(18, pointer.vx * 0.55));
+          const pushY = Math.max(-18, Math.min(18, pointer.vy * 0.55));
+          for (const p of pieces) {
+            for (let i = 0; i < p.count; i++) {
+              if (p.pinned[i]) continue;
+              const dx = p.px[i] - pt.x;
+              const dy = p.py[i] - pt.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < r2) {
+                const falloff = 1 - Math.sqrt(d2) / 65;
+                p.ox[i] -= pushX * falloff * 0.35;
+                p.oy[i] -= pushY * falloff * 0.35;
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const releasePointer = () => {
+      pointer.down = false;
+      pointer.grabPiece = null;
+      pointer.grabIndices = [];
+    };
+    canvas.addEventListener('pointerup', releasePointer);
+    canvas.addEventListener('pointercancel', releasePointer);
+
+    let simTime = 0;
+
+    function stepPhysics(dt) {
+      simTime += dt;
+      const dt2 = dt * dt;
+      const damp = state.damping;
+      const grav = state.gravity;
+      const iters = state.iterations;
+      const stiff = state.stiffness;
+
+      if (state.gustTimer > 0) {
+        state.gustTimer = Math.max(0, state.gustTimer - dt);
+      }
+      const gust = state.gustTimer > 0 ? Math.sin((state.gustTimer / 1.4) * Math.PI) * state.gustStrength : 0;
+      const baseWind = state.wind * 420 + gust;
+
+      for (const p of pieces) {
+        const { px, py, ox, oy, pinned, pinTargetX, pinY, count, cA, cB, cLen, cStiff, cCount } = p;
+
+        for (let i = 0; i < count; i++) {
+          if (pinned[i]) {
+            px[i] += (pinTargetX[i] - px[i]) * 0.18;
+            py[i] += (pinY[i] - py[i]) * 0.18;
+            ox[i] = px[i];
+            oy[i] = py[i];
+            continue;
+          }
+
+          const vx = (px[i] - ox[i]) * damp;
+          const vy = (py[i] - oy[i]) * damp;
+          ox[i] = px[i];
+          oy[i] = py[i];
+
+          let wx = 0, wy = 0;
+          if (baseWind > 1) {
+            const wave = Math.sin(simTime * 2.6 + px[i] * 0.015 + py[i] * 0.01)
+                       + 0.5 * Math.cos(simTime * 4.3 + py[i] * 0.025);
+            wx = baseWind * (0.45 + 0.55 * wave);
+            wy = baseWind * 0.18 * Math.sin(simTime * 3.1 + px[i] * 0.02);
+          }
+
+          px[i] += vx + wx * dt2;
+          py[i] += vy + (grav + wy) * dt2;
+        }
+
+        if (pointer.down && state.tool === 'grab' && pointer.grabPiece === p) {
+          const gIdx = pointer.grabIndices;
+          const gW = pointer.grabWeights;
+          for (let k = 0; k < gIdx.length; k++) {
+            const idx = gIdx[k];
+            const w = gW[k] * 0.55;
+            px[idx] += (pointer.x - px[idx]) * w;
+            py[idx] += (pointer.y - py[idx]) * w;
+          }
+        }
+
+        for (let iter = 0; iter < iters; iter++) {
+          for (let c = 0; c < cCount; c++) {
+            const a = cA[c];
+            const b = cB[c];
+            const dx = px[b] - px[a];
+            const dy = py[b] - py[a];
+            const dist = Math.sqrt(dx * dx + dy * dy) || 0.0001;
+            const diff = ((dist - cLen[c]) / dist) * cStiff[c] * stiff;
+
+            const pa = pinned[a];
+            const pb = pinned[b];
+            if (pa && pb) continue;
+            if (pa) {
+              px[b] -= dx * diff;
+              py[b] -= dy * diff;
+            } else if (pb) {
+              px[a] += dx * diff;
+              py[a] += dy * diff;
+            } else {
+              const half = diff * 0.5;
+              px[a] += dx * half;
+              py[a] += dy * half;
+              px[b] -= dx * half;
+              py[b] -= dy * half;
+            }
+          }
+        }
+      }
+    }
+
+    function hexToRgb(hex) {
+      const n = parseInt(hex.replace('#', ''), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function drawBackdrop() {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      if (state.bgMode === 'plaster') {
+        const g = ctx.createRadialGradient(w * 0.5, h * 0.35, 60, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        g.addColorStop(0, '#f4efe6');
+        g.addColorStop(1, '#d8cfc2');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      } else if (state.bgMode === 'window') {
+        ctx.fillStyle = '#ddd6ca';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.translate(viewOffX, viewOffY);
+        ctx.scale(viewScale, viewScale);
+
+        const winX = CENTER_X - state.width * 0.44;
+        const winW = state.width * 0.88;
+        const winY = ROD_Y + 28;
+        const winH = Math.max(260, state.height - 20);
+
+        const sky = ctx.createLinearGradient(0, winY, 0, winY + winH);
+        sky.addColorStop(0, '#bfe0f7');
+        sky.addColorStop(0.65, '#e8f4fc');
+        sky.addColorStop(1, '#f8fafc');
+        ctx.fillStyle = sky;
+        ctx.fillRect(winX, winY, winW, winH);
+
+        ctx.strokeStyle = '#c4bbb0';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(winX, winY, winW, winH);
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(CENTER_X, winY);
+        ctx.lineTo(CENTER_X, winY + winH);
+        ctx.moveTo(winX, winY + winH * 0.45);
+        ctx.lineTo(winX + winW, winY + winH * 0.45);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const g = ctx.createRadialGradient(w * 0.5, h * 0.4, 50, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+        g.addColorStop(0, '#222631');
+        g.addColorStop(1, '#101217');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
+    function drawRod() {
+      const rodLeft = CENTER_X - state.width / 2 - 36;
+      const rodRight = CENTER_X + state.width / 2 + 36;
+      const y = ROD_Y - 6;
+
+      let cTop = '#3a3d45', cMid = '#1b1d22', cBot = '#0f1013', finial = '#22252b';
+      if (state.rodMode === 'brass') {
+        cTop = '#f3d999'; cMid = '#b88b3a'; cBot = '#6e4f1a'; finial = '#c89b46';
+      } else if (state.rodMode === 'wood') {
+        cTop = '#9c6f49'; cMid = '#6d4728'; cBot = '#422814'; finial = '#754c2c';
+      }
+
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(rodLeft, y + 6, rodRight - rodLeft, 7);
+
+      const grad = ctx.createLinearGradient(0, y - 5, 0, y + 5);
+      grad.addColorStop(0, cTop);
+      grad.addColorStop(0.5, cMid);
+      grad.addColorStop(1, cBot);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(rodLeft, y - 4.5, rodRight - rodLeft, 9, 4);
+      ctx.fill();
+
+      for (const fx of [rodLeft - 6, rodRight + 6]) {
+        const rg = ctx.createRadialGradient(fx - 3, y - 3, 2, fx, y, 12);
+        rg.addColorStop(0, cTop);
+        rg.addColorStop(0.6, finial);
+        rg.addColorStop(1, cBot);
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(fx, y, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawPiece(p) {
+      const [baseR, baseG, baseB] = hexToRgb(p.colorOverride || state.color);
+      const alpha = state.opacity;
+      const sheen = state.sheen;
+      const { cols, rows, px, py, kind, restDxArr } = p;
+
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.18 * alpha})`;
+      ctx.translate(10, 14);
+      if (kind === 'threads') {
+        ctx.strokeStyle = `rgba(0,0,0,${0.12 * alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let c = 0; c < cols; c += 2) {
+          ctx.moveTo(px[c], py[c]);
+          for (let r = 1; r < rows; r += 2) {
+            ctx.lineTo(px[r * cols + c], py[r * cols + c]);
+          }
+        }
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        for (let c = 0; c < cols; c++) {
+          c === 0 ? ctx.moveTo(px[c], py[c]) : ctx.lineTo(px[c], py[c]);
+        }
+        for (let r = 1; r < rows; r++) {
+          ctx.lineTo(px[r * cols + (cols - 1)], py[r * cols + (cols - 1)]);
+        }
+        for (let c = cols - 1; c >= 0; c--) {
+          ctx.lineTo(px[(rows - 1) * cols + c], py[(rows - 1) * cols + c]);
+        }
+        for (let r = rows - 2; r >= 0; r--) {
+          ctx.lineTo(px[r * cols], py[r * cols]);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (kind === 'threads') {
+        for (let c = 0; c < cols; c++) {
+          const shade = 0.78 + 0.28 * Math.sin(c * 1.7);
+          const r = Math.min(255, Math.round(baseR * shade));
+          const g = Math.min(255, Math.round(baseG * shade));
+          const b = Math.min(255, Math.round(baseB * shade));
+          ctx.strokeStyle = `rgba(${r},${g},${b},${alpha})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(px[c], py[c]);
+          for (let row = 1; row < rows; row++) {
+            const idx = row * cols + c;
+            ctx.lineTo(px[idx], py[idx]);
+          }
+          ctx.stroke();
+        }
+        return;
+      }
+
+      if (kind === 'blinds') {
+        for (let c = 0; c < cols - 1; c += 2) {
+          for (let r = 0; r < rows - 1; r++) {
+            const i0 = r * cols + c;
+            const i1 = i0 + 1;
+            const i2 = (r + 1) * cols + c + 1;
+            const i3 = (r + 1) * cols + c;
+            const shade = 0.85 + 0.15 * Math.sin(c * 0.9);
+            const cr = Math.min(255, Math.round(baseR * shade));
+            const cg = Math.min(255, Math.round(baseG * shade));
+            const cb = Math.min(255, Math.round(baseB * shade));
+            ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+            ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+            ctx.lineWidth = 0.6;
+            ctx.beginPath();
+            ctx.moveTo(px[i0], py[i0]);
+            ctx.lineTo(px[i1], py[i1]);
+            ctx.lineTo(px[i2], py[i2]);
+            ctx.lineTo(px[i3], py[i3]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        return;
+      }
+
+      const pat = state.pattern;
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const i0 = r * cols + c;
+          const i1 = i0 + 1;
+          const i2 = (r + 1) * cols + c + 1;
+          const i3 = (r + 1) * cols + c;
+
+          const x0 = px[i0], y0 = py[i0];
+          const x1 = px[i1], y1 = py[i1];
+          const x2 = px[i2], y2 = py[i2];
+          const x3 = px[i3], y3 = py[i3];
+
+          const actualDx = x1 - x0;
+          const restDx = restDxArr[i0] || 14;
+          const ratio = actualDx / restDx;
+          const slope = (y1 - y0) / (Math.abs(actualDx) + 4);
+
+          const pleatHint = Math.sin((c / (cols - 1)) * p.pleats * Math.PI * 2 + r * 0.08);
+          let light = 0.68 + 0.28 * Math.max(-1, Math.min(1, ratio - 0.55)) + 0.16 * pleatHint - slope * 0.12;
+
+          if (pat === 'damask') {
+            const d = Math.sin(c * 1.4) * Math.cos(r * 1.4);
+            light += d * 0.10;
+          } else if (pat === 'weave') {
+            light += ((r + c) % 2 === 0 ? 0.03 : -0.03);
+          } else if (pat === 'bamboo') {
+            light += (r % 2 === 0 ? 0.05 : -0.05);
+          }
+
+          light = Math.max(0.32, Math.min(1.25, light));
+          const spec = sheen > 0.1 && light > 0.92 ? (light - 0.92) * sheen * 160 : 0;
+
+          const cr = Math.min(255, Math.round(baseR * light + spec));
+          const cg = Math.min(255, Math.round(baseG * light + spec));
+          const cb = Math.min(255, Math.round(baseB * light + spec));
+
+          ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+          ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+          ctx.lineWidth = 0.7;
+
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.lineTo(x3, y3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      if (p.tiebacks && p.tiebacks.length > 0) {
+        for (const tb of p.tiebacks) {
+          ctx.strokeStyle = 'rgba(20, 20, 20, 0.55)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(tb.targetX, tb.targetY, 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawSandglassBand() {
+      if (state.styleId !== 'sandglass' || pieces.length === 0) return;
+      const p = pieces[0];
+      const tieRow = Math.round(p.rows * state.tieHeight);
+      const iL = tieRow * p.cols;
+      const iR = tieRow * p.cols + (p.cols - 1);
+      const xL = p.px[iL], yL = p.py[iL];
+      const xR = p.px[iR], yR = p.py[iR];
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(xL - 3, yL + 2);
+      ctx.lineTo(xR + 3, yR + 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = state.color;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(xL - 3, yL);
+      ctx.lineTo(xR + 3, yR);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function render() {
+      drawBackdrop();
+
+      ctx.save();
+      ctx.translate(viewOffX, viewOffY);
+      ctx.scale(viewScale, viewScale);
+
+      const sorted = [...pieces].sort((a, b) => a.zOrder - b.zOrder);
+      for (const p of sorted) {
+        drawPiece(p);
+      }
+      drawSandglassBand();
+      drawRod();
+
+      if (state.tool === 'pin') {
+        for (const p of pieces) {
+          for (let i = 0; i < p.count; i++) {
+            if (p.pinned[i]) {
+              ctx.fillStyle = '#f59e0b';
+              ctx.beginPath();
+              ctx.arc(p.px[i], p.py[i], 3.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLast = performance.now();
+    let rafId = null;
+
+    function loop(now) {
+      const rawDt = (now - lastTime) / 1000;
+      lastTime = now;
+      const dt = Math.min(0.022, Math.max(0.004, rawDt));
+
+      let stepMs = 0;
+      if (!state.paused) {
+        const t0 = performance.now();
+        stepPhysics(dt);
+        stepMs = performance.now() - t0;
+      }
+
+      render();
+
+      fpsFrames++;
+      if (now - fpsLast >= 500) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        document.getElementById('fpsReadout').textContent = `${fps} FPS`;
+        document.getElementById('stepReadout').textContent = `${stepMs.toFixed(1)} ms`;
+        fpsFrames = 0;
+        fpsLast = now;
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('opacity-0'), 1800);
+    }
+
+    function applyStyle(styleId) {
+      const st = STYLES.find(s => s.id === styleId);
+      if (!st) return;
+      state.styleId = st.id;
+      state.color = st.defaultColor;
+      state.width = st.width;
+      state.height = st.height;
+      state.fullness = st.fullness;
+      state.openRatio = 0;
+
+      const mat = MATERIALS.find(m => m.id === st.mat) || MATERIALS[0];
+      applyMaterial(mat.id, false);
+
+      document.getElementById('activeStyleBadge').textContent = `${st.name} (${st.sub})`;
+      document.getElementById('colorPicker').value = state.color;
+      document.getElementById('colorHex').textContent = state.color.toUpperCase();
+      document.getElementById('widthSlider').value = state.width;
+      document.getElementById('widthVal').textContent = `${state.width} px`;
+      document.getElementById('heightSlider').value = state.height;
+      document.getElementById('heightVal').textContent = `${state.height} px`;
+      document.getElementById('fullnessSlider').value = state.fullness;
+      document.getElementById('fullnessVal').textContent = `${state.fullness.toFixed(1)}x`;
+      document.getElementById('quickOpenSlider').value = 0;
+      document.getElementById('quickOpenVal').textContent = '0%';
+
+      const showTie = st.id === 'italian' || st.id === 'sandglass';
+      document.getElementById('tieHeightWrap').classList.toggle('hidden', !showTie);
+
+      renderStyleButtons();
+      buildCurtains();
+    }
+
+    function applyMaterial(matId, rebuild = true) {
+      const mat = MATERIALS.find(m => m.id === matId);
+      if (!mat) return;
+      state.materialId = mat.id;
+      state.gravity = mat.gravity;
+      state.stiffness = mat.stiff;
+      state.damping = mat.damp;
+      state.sheen = mat.sheen / 100;
+      state.opacity = mat.opacity / 100;
+      state.pattern = mat.pattern;
+
+      document.getElementById('gravitySlider').value = state.gravity;
+      document.getElementById('gravityVal').textContent = state.gravity;
+      document.getElementById('stiffSlider').value = state.stiffness;
+      document.getElementById('stiffVal').textContent = state.stiffness.toFixed(2);
+      document.getElementById('dampSlider').value = state.damping;
+      document.getElementById('dampVal').textContent = state.damping.toFixed(3);
+      document.getElementById('sheenSlider').value = mat.sheen;
+      document.getElementById('sheenVal').textContent = `${mat.sheen}%`;
+      document.getElementById('opacitySlider').value = mat.opacity;
+      document.getElementById('opacityVal').textContent = `${mat.opacity}%`;
+
+      renderMaterialButtons();
+      if (rebuild) buildCurtains();
+    }
+
+    function renderStyleButtons() {
+      const grid = document.getElementById('styleGrid');
+      grid.innerHTML = STYLES.map(s => {
+        const active = s.id === state.styleId;
+        return `
+          <button data-style="${s.id}" class="text-left p-2.5 rounded-xl border transition cursor-pointer ${
+            active
+              ? 'bg-amber-500/15 border-amber-500/60 text-white shadow-sm'
+              : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.07]'
+          }">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-xs font-semibold truncate">${s.name}</span>
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20" style="background:${s.defaultColor}"></span>
+            </div>
+            <div class="text-[10px] text-gray-400 mt-0.5 truncate">${s.sub}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => applyStyle(btn.dataset.style));
+      });
+    }
+
+    function renderMaterialButtons() {
+      const grid = document.getElementById('materialGrid');
+      grid.innerHTML = MATERIALS.map(m => {
+        const active = m.id === state.materialId;
+        return `
+          <button data-mat="${m.id}" class="text-left p-2.5 rounded-xl border transition cursor-pointer ${
+            active
+              ? 'bg-amber-500/15 border-amber-500/60 text-white'
+              : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.07]'
+          }">
+            <div class="text-xs font-semibold">${m.name}</div>
+            <div class="text-[10px] text-gray-400 mt-0.5">${m.desc}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => applyMaterial(btn.dataset.mat));
+      });
+    }
+
+    function renderSwatches() {
+      const grid = document.getElementById('swatchGrid');
+      grid.innerHTML = SWATCHES.map(hex => `
+        <button data-hex="${hex}" class="w-full aspect-square rounded-lg border border-white/20 hover:scale-110 transition cursor-pointer" style="background:${hex}" title="${hex}"></button>
+      `).join('');
+      grid.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.color = btn.dataset.hex;
+          document.getElementById('colorPicker').value = state.color;
+          document.getElementById('colorHex').textContent = state.color.toUpperCase();
+        });
+      });
+    }
+
+    function togglePause(force) {
+      state.paused = typeof force === 'boolean' ? force : !state.paused;
+      const btn = document.getElementById('pauseBtn');
+      btn.innerHTML = state.paused
+        ? `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Продовжити</span>`
+        : `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>Пауза</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function initControls() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            const on = b.dataset.tab === target;
+            b.classList.toggle('text-amber-400', on);
+            b.classList.toggle('border-amber-400', on);
+            b.classList.toggle('text-gray-400', !on);
+            b.classList.toggle('border-transparent', !on);
+          });
+          document.querySelectorAll('.tab-panel').forEach(p => {
+            p.classList.toggle('hidden', p.id !== `tab-${target}`);
+          });
+        });
+      });
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tool = btn.dataset.tool;
+          document.querySelectorAll('.tool-btn').forEach(b => {
+            const on = b.dataset.tool === state.tool;
+            b.classList.toggle('bg-amber-500', on);
+            b.classList.toggle('text-gray-950', on);
+            b.classList.toggle('text-gray-300', !on);
+          });
+          canvas.style.cursor = state.tool === 'pin' ? 'crosshair' : state.tool === 'brush' ? 'ew-resize' : 'grab';
+        });
+      });
+
+      document.getElementById('quickOpenSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        state.openRatio = val / 100;
+        document.getElementById('quickOpenVal').textContent = `${val}%`;
+        updateOpennessTargets(true);
+      });
+
+      document.getElementById('widthSlider').addEventListener('input', (e) => {
+        state.width = Number(e.target.value);
+        document.getElementById('widthVal').textContent = `${state.width} px`;
+        buildCurtains();
+      });
+      document.getElementById('heightSlider').addEventListener('input', (e) => {
+        state.height = Number(e.target.value);
+        document.getElementById('heightVal').textContent = `${state.height} px`;
+        buildCurtains();
+      });
+      document.getElementById('fullnessSlider').addEventListener('input', (e) => {
+        state.fullness = Number(e.target.value);
+        document.getElementById('fullnessVal').textContent = `${state.fullness.toFixed(1)}x`;
+        buildCurtains();
+      });
+      document.getElementById('tieHeightSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.tieHeight = v / 100;
+        document.getElementById('tieHeightVal').textContent = `${v}%`;
+        buildCurtains();
+      });
+
+      document.getElementById('colorPicker').addEventListener('input', (e) => {
+        state.color = e.target.value;
+        document.getElementById('colorHex').textContent = state.color.toUpperCase();
+      });
+      document.getElementById('opacitySlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.opacity = v / 100;
+        document.getElementById('opacityVal').textContent = `${v}%`;
+      });
+      document.getElementById('sheenSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.sheen = v / 100;
+        document.getElementById('sheenVal').textContent = `${v}%`;
+      });
+
+      document.querySelectorAll('.bg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.bgMode = btn.dataset.bg;
+          document.querySelectorAll('.bg-btn').forEach(b => {
+            const on = b.dataset.bg === state.bgMode;
+            b.className = on
+              ? 'bg-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer'
+              : 'bg-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer';
+          });
+        });
+      });
+
+      document.querySelectorAll('.rod-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.rodMode = btn.dataset.rod;
+          document.querySelectorAll('.rod-btn').forEach(b => {
+            const on = b.dataset.rod === state.rodMode;
+            b.className = on
+              ? 'rod-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer'
+              : 'rod-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer';
+          });
+        });
+      });
+
+      document.getElementById('gravitySlider').addEventListener('input', (e) => {
+        state.gravity = Number(e.target.value);
+        document.getElementById('gravityVal').textContent = state.gravity;
+      });
+      document.getElementById('windSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.wind = v / 100;
+        document.getElementById('windVal').textContent = `${v}%`;
+      });
+      document.getElementById('stiffSlider').addEventListener('input', (e) => {
+        state.stiffness = Number(e.target.value);
+        document.getElementById('stiffVal').textContent = state.stiffness.toFixed(2);
+      });
+      document.getElementById('iterSlider').addEventListener('input', (e) => {
+        state.iterations = Number(e.target.value);
+        document.getElementById('iterVal').textContent = state.iterations;
+      });
+      document.getElementById('dampSlider').addEventListener('input', (e) => {
+        state.damping = Number(e.target.value);
+        document.getElementById('dampVal').textContent = state.damping.toFixed(3);
+      });
+
+      document.querySelectorAll('.qual-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.quality = btn.dataset.quality;
+          document.querySelectorAll('.qual-btn').forEach(b => {
+            const on = b.dataset.quality === state.quality;
+            b.className = on
+              ? 'qual-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-amber-500/20 border border-amber-500/40 text-amber-200 cursor-pointer'
+              : 'qual-btn py-1.5 px-2 rounded-lg text-xs font-medium bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 cursor-pointer';
+          });
+          buildCurtains();
+        });
+      });
+
+      document.getElementById('pauseBtn').addEventListener('click', () => togglePause());
+      document.getElementById('resetSimBtn').addEventListener('click', () => {
+        buildCurtains();
+        showToast('Симуляцію скинуто');
+      });
+      document.getElementById('windGustBtn').addEventListener('click', () => {
+        state.gustTimer = 1.4;
+        state.gustStrength = 950;
+        if (state.paused) togglePause(false);
+        showToast('Порив вітру!');
+      });
+      document.getElementById('exportPngBtn').addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = `curtain-${state.styleId}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Зображення збережено');
+      });
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+      if (window.lucide) lucide.createIcons();
+      renderSwatches();
+      initControls();
+      resizeCanvas();
+      applyStyle('empire');
+      if (rafId) cancelAnimationFrame(rafId);
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    });
+  </script>
+</body>
+</html>
